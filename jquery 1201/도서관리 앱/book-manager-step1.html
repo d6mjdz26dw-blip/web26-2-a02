@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>나의 도서관리 앱</title>
+
+  <!-- jQuery 3.7.1 (CDN) -->
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js" crossorigin="anonymous"></script>
+
+  <style>
+    /* ===== 기본 설정 ===== */
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+      background: #f4f6f9;
+      color: #222;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px 16px 40px;
+    }
+
+    /* ===== 상단 제목 ===== */
+    .app-header {
+      margin-bottom: 20px;
+    }
+
+    .app-header h1 {
+      margin: 0 0 6px;
+      font-size: 28px;
+      color: #1f3a5f;
+    }
+
+    .app-header p {
+      margin: 0;
+      color: #667;
+      font-size: 14px;
+    }
+
+    /* ===== 통계 카드 3개 ===== */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .stat-card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 18px 20px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+      border-left: 6px solid #4a6fa5;
+    }
+
+    .stat-card.available {
+      border-left-color: #2e9d5b;
+    }
+
+    .stat-card.borrowed {
+      border-left-color: #e08a1e;
+    }
+
+    .stat-label {
+      font-size: 14px;
+      color: #667;
+    }
+
+    .stat-value {
+      margin-top: 8px;
+      font-size: 30px;
+      font-weight: bold;
+    }
+
+    .stat-value small {
+      font-size: 15px;
+      font-weight: normal;
+      color: #889;
+      margin-left: 2px;
+    }
+
+    /* ===== 본문: 왼쪽(등록) + 오른쪽(목록) ===== */
+    .main {
+      display: grid;
+      grid-template-columns: 320px 1fr;  /* 왼쪽 320px 고정, 오른쪽은 나머지 */
+      gap: 20px;
+      align-items: start;
+    }
+
+    .panel {
+      background: #fff;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+    }
+
+    .panel h2 {
+      margin: 0 0 16px;
+      font-size: 18px;
+      color: #1f3a5f;
+    }
+
+    /* ===== 등록 폼 ===== */
+    .form-group {
+      margin-bottom: 14px;
+    }
+
+    .form-group label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 14px;
+      font-weight: bold;
+    }
+
+    .required {
+      color: #d33;
+      margin-left: 2px;
+    }
+
+    .optional {
+      color: #999;
+      font-weight: normal;
+      font-size: 12px;
+      margin-left: 4px;
+    }
+
+    input[type="text"],
+    select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #ccd3dd;
+      border-radius: 8px;
+      font-size: 14px;
+      background: #fff;
+    }
+
+    button {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      background: #4a6fa5;
+      color: #fff;
+      font-size: 15px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    /* 비활성화된 입력 요소의 모양 */
+    input:disabled,
+    select:disabled {
+      background: #eef0f3;
+      color: #999;
+      cursor: not-allowed;
+    }
+
+    button:disabled {
+      background: #a9b6c8;
+      cursor: not-allowed;
+    }
+
+    .notice {
+      margin: 12px 0 0;
+      font-size: 12px;
+      color: #888;
+      text-align: center;
+    }
+
+    /* ===== 목록 영역: 검색창 + 상태 선택 ===== */
+    .list-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .list-header h2 {
+      margin: 0;
+    }
+
+    .display-info {
+      font-size: 14px;
+      color: #667;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .toolbar input {
+      flex: 1;
+    }
+
+    .toolbar select {
+      width: 150px;
+    }
+
+    /* ===== 도서 목록 표 ===== */
+    .table-wrap {
+      overflow-x: auto;   /* 표가 넓으면 가로 스크롤 */
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      min-width: 640px;
+    }
+
+    th,
+    td {
+      padding: 12px 10px;
+      border-bottom: 1px solid #e5e8ed;
+      text-align: left;
+    }
+
+    th {
+      background: #f0f3f8;
+      color: #445;
+      white-space: nowrap;
+    }
+
+    .empty-row td {
+      text-align: center;
+      color: #999;
+      padding: 40px 10px;
+    }
+
+    /* ===== 좁은 화면(태블릿·모바일) ===== */
+    @media (max-width: 860px) {
+      /* 등록 영역과 목록 영역을 세로로 배치 */
+      .main {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .stats {
+        grid-template-columns: 1fr;
+      }
+
+      .toolbar {
+        flex-direction: column;
+      }
+
+      .toolbar select {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- ① 상단 제목 -->
+    <header class="app-header">
+      <h1>📚 나의 도서관리 앱</h1>
+      <p>도서를 등록하고 대출 상태를 관리합니다.</p>
+    </header>
+
+    <!-- ② 통계 카드 3개 (초기값 0) -->
+    <section class="stats">
+      <div class="stat-card">
+        <div class="stat-label">전체 도서</div>
+        <div class="stat-value"><span id="totalCount">0</span><small>권</small></div>
+      </div>
+      <div class="stat-card available">
+        <div class="stat-label">대출 가능</div>
+        <div class="stat-value"><span id="availableCount">0</span><small>권</small></div>
+      </div>
+      <div class="stat-card borrowed">
+        <div class="stat-label">대출 중</div>
+        <div class="stat-value"><span id="borrowedCount">0</span><small>권</small></div>
+      </div>
+    </section>
+
+    <!-- ③ 본문: 왼쪽 등록 / 오른쪽 목록 -->
+    <main class="main">
+
+      <!-- 왼쪽: 도서 등록 영역 -->
+      <section class="panel">
+        <h2>도서 등록</h2>
+
+        <form id="bookForm">
+          <div class="form-group">
+            <label for="titleInput">도서명<span class="required">*</span></label>
+            <input type="text" id="titleInput" placeholder="도서명을 입력하세요" required disabled>
+          </div>
+
+          <div class="form-group">
+            <label for="authorInput">저자<span class="required">*</span></label>
+            <input type="text" id="authorInput" placeholder="저자를 입력하세요" required disabled>
+          </div>
+
+          <div class="form-group">
+            <label for="isbnInput">ISBN<span class="optional">(선택)</span></label>
+            <input type="text" id="isbnInput" placeholder="예: 978-89-0000-000-0" disabled>
+          </div>
+
+          <div class="form-group">
+            <label for="publisherInput">출판사<span class="optional">(선택)</span></label>
+            <input type="text" id="publisherInput" placeholder="출판사를 입력하세요" disabled>
+          </div>
+
+          <button type="submit" id="saveButton" disabled>도서 등록</button>
+          <p class="notice">※ 1단계에서는 화면만 구성되어 입력이 비활성화되어 있습니다.</p>
+        </form>
+      </section>
+
+      <!-- 오른쪽: 도서 목록 영역 -->
+      <section class="panel">
+        <div class="list-header">
+          <h2>도서 목록</h2>
+          <div class="display-info">표시 중: <span id="displayCount">0</span>권</div>
+        </div>
+
+        <!-- 검색창 + 상태 선택 상자 -->
+        <div class="toolbar">
+          <input type="text" id="searchInput" placeholder="도서명, 저자, ISBN, 출판사 검색" disabled>
+          <select id="statusFilter" disabled>
+            <option value="all">전체 상태</option>
+            <option value="available">대출 가능</option>
+            <option value="borrowed">대출 중</option>
+          </select>
+        </div>
+
+        <!-- 6열 도서 목록 표 -->
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>도서명·출판사</th>
+                <th>저자</th>
+                <th>ISBN</th>
+                <th>상태</th>
+                <th>대출자</th>
+                <th>관리</th>
+              </tr>
+            </thead>
+            <tbody id="bookRows">
+              <!-- 도서가 없을 때 보여 줄 안내 행 (6칸을 하나로 합침) -->
+              <tr class="empty-row">
+                <td colspan="6">등록된 도서가 없습니다.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    // 문서(HTML)가 모두 준비되면 실행되는 jQuery 코드
+    $(function () {
+
+      // [1] 통계 숫자 초기값을 0으로 표시
+      //     숫자나 글자를 화면에 넣을 때는 .text()를 사용합니다.
+      //     (.html()과 달리 태그를 해석하지 않아 안전합니다.)
+      $("#totalCount").text(0);
+      $("#availableCount").text(0);
+      $("#borrowedCount").text(0);
+      $("#displayCount").text(0);
+
+      // [2] 1단계에서는 기능을 연결하지 않으므로
+      //     입력칸, 버튼, 검색창, 상태 선택 상자를 모두 비활성화합니다.
+      //     .prop("disabled", true) → 해당 요소를 클릭·입력할 수 없게 만듦
+      $("#titleInput, #authorInput, #isbnInput, #publisherInput").prop("disabled", true);
+      $("#saveButton").prop("disabled", true);
+      $("#searchInput, #statusFilter").prop("disabled", true);
+
+      // [3] 혹시라도 폼이 제출되면 페이지가 새로고침되지 않도록 막기
+      //     (실제 등록 기능은 다음 단계에서 추가합니다.)
+      $("#bookForm").on("submit", function (event) {
+        event.preventDefault();
+      });
+
+    });
+  </script>
+</body>
+</html>

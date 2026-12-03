@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <title>우리 동네 반려동물 자랑 게시판</title>
+    <script src="https://code.jquery.com/jquery-3.6.4.js"></script>
+    <script>
+        $(document).ready(function () {
+
+            /* ===== 교재 기본 기능: 드롭다운 메뉴 (그대로 유지) =====
+               선택자: .outer-menu-item (상단 메뉴 한 칸)
+               화면 변화: 마우스를 올리면 그 안의 .inner-menu(하위 메뉴)가 보이고, 벗어나면 숨겨짐 */
+            $('.outer-menu-item').hover(function () {
+                $(this).find('.inner-menu').show();
+            }, function () {
+                $(this).find('.inner-menu').hide();
+            });
+
+            /* ===== 공통 함수: 검색어와 종류를 함께 적용해 카드 보이기/숨기기 =====
+               검색(input)과 분류(change)가 둘 다 이 함수를 불러서,
+               "고양이 + '치'"처럼 두 조건이 동시에 적용됨 */
+            function applyFilter() {
+                var keyword = $('#search-name').val().trim().toLowerCase(); // 입력한 이름(앞뒤 공백 제거, 소문자)
+                var type = $('#type-filter').val();                         // 선택한 종류: all / dog / cat / etc
+                var visibleCount = 0;
+
+                $('.pet-card').each(function () {
+                    var name = String($(this).data('name')).toLowerCase(); // 한글+영어 이름, 소문자로 비교
+                    var petType = $(this).data('type');
+
+                    var matchName = (keyword === '') || (name.indexOf(keyword) !== -1);
+                    var matchType = (type === 'all') || (petType === type);
+
+                    if (matchName && matchType) {
+                        $(this).show();
+                        visibleCount++;
+                    } else {
+                        $(this).hide();
+                    }
+                });
+
+                // 결과 안내 문구: 몇 마리가 보이는지 글자로 표시
+                $('#result-info').text('전체 ' + $('.pet-card').length + '마리 중 ' + visibleCount + '마리를 보여 주고 있어요.');
+
+                // 예외 상황: 조건에 맞는 동물이 하나도 없으면 안내 문구를 보여 줌
+                if (visibleCount === 0) {
+                    $('#empty-message').show();
+                } else {
+                    $('#empty-message').hide();
+                }
+            }
+
+            /* ===== 이벤트 1: 이름 검색 (input) =====
+               선택자: #search-name (상단 메뉴 오른쪽의 검색 입력칸)
+               사용자 행동: 글자를 한 글자씩 입력하거나 지울 때마다 실행
+               화면 변화: 이름에 검색어가 들어간 카드만 남고, 결과 문구가 바뀜 */
+            $('#search-name').on('input', function () {
+                applyFilter();
+            });
+
+            /* ===== 이벤트 2: 종류 분류 (change) =====
+               선택자: #type-filter (본문 위쪽의 종류 선택 상자)
+               사용자 행동: 전체/강아지/고양이/기타 중 하나를 고를 때 실행
+               화면 변화: 고른 종류의 카드만 남고, 결과 문구가 바뀜 */
+            $('#type-filter').on('change', function () {
+                applyFilter();
+            });
+
+            /* ===== 이벤트 3: 하트 응원 (click) =====
+               선택자: .heart-btn (각 카드 아래쪽의 하트 버튼)
+               #main-section에 위임해서 걸었기 때문에, 나중에 등록한 새 카드의 하트도 동작함
+               사용자 행동: 버튼을 누를 때 실행. 처음 누르면 +1, 한 번 더 누르면 취소(-1)
+               화면 변화: 버튼 글자(♡ ↔ ♥)와 숫자, 버튼 색, 사이드바의 응원 순위·총 응원 수가 바뀜 */
+            $('#main-section').on('click', '.heart-btn', function () {
+                var $btn = $(this);
+                var count = Number($btn.attr('data-count'));
+
+                if ($btn.hasClass('liked')) {
+                    count--;                       // 이미 누른 상태 → 응원 취소
+                    $btn.removeClass('liked');
+                    $btn.text('♡ 응원 ' + count);
+                } else {
+                    count++;                       // 처음 누름 → 응원 추가
+                    $btn.addClass('liked');
+                    $btn.text('♥ 응원 ' + count);
+                }
+
+                $btn.attr('data-count', count);
+                updateRanking();
+            });
+
+            /* ===== 사이드바 응원 순위 다시 그리기 =====
+               선택자: #rank-list (사이드바 '응원 순위' 목록), #total-hearts (총 응원 수)
+               하트 수가 많은 순서로 상위 3마리를 다시 적음. 글자는 .text()로 넣어 그대로 표시 */
+            function updateRanking() {
+                var pets = [];
+                var total = 0;
+
+                $('.pet-card').each(function () {
+                    var count = Number($(this).find('.heart-btn').attr('data-count'));
+                    pets.push({ name: $(this).find('.article-title').contents().first().text().trim(), count: count });
+                    total += count;
+                });
+
+                pets.sort(function (a, b) { return b.count - a.count; });
+
+                $('#rank-list').empty();
+                for (var i = 0; i < 5 && i < pets.length; i++) {
+                    var $li = $('<li>');
+                    $li.text((i + 1) + '위 ' + pets[i].name + ' (♥ ' + pets[i].count + ')');
+                    $('#rank-list').append($li);
+                }
+
+                $('#total-hearts').text('♥ ' + total);
+            }
+
+            /* ===== 사진 넘기기 (click) =====
+               선택자: .slide-prev / .slide-next (사진 양옆의 ◀ ▶ 버튼)
+               사용자 행동: 버튼을 누를 때 실행
+               화면 변화: 같은 카드 안의 .slide 중 다음/이전 한 장만 보이고, .slide-count가 "2 / 3"처럼 바뀜
+               예외 처리: 마지막 사진에서 ▶ → 첫 사진, 첫 사진에서 ◀ → 마지막 사진으로 돌아감 */
+            function showSlide($slider, index) {
+                var $slides = $slider.find('.slide');
+                var total = $slides.length;
+
+                if (index >= total) { index = 0; }          // 마지막 다음 → 처음으로
+                if (index < 0) { index = total - 1; }       // 처음 이전 → 마지막으로
+
+                $slides.hide();
+                $slides.eq(index).show();
+                $slider.attr('data-index', index);
+                $slider.find('.slide-count').text((index + 1) + ' / ' + total);
+            }
+
+            $('#main-section').on('click', '.slide-next', function () {
+                var $slider = $(this).closest('.slider');
+                showSlide($slider, Number($slider.attr('data-index')) + 1);
+            });
+
+            $('#main-section').on('click', '.slide-prev', function () {
+                var $slider = $(this).closest('.slider');
+                showSlide($slider, Number($slider.attr('data-index')) - 1);
+            });
+
+            // 처음에는 모든 카드가 첫 번째 사진을 보여 줌
+            $('.slider').each(function () {
+                showSlide($(this), 0);
+            });
+
+            /* ===== 이벤트 4: 사진 넘기기를 키보드로 (keydown) =====
+               선택자: document (페이지 전체) + .slider (마우스를 올려 둔 사진 영역)
+               사용자 행동: 사진 위에 마우스를 올린 상태에서 ← → 방향키를 누를 때 실행
+               화면 변화: 그 카드의 사진이 이전/다음 장으로 바뀌고 "2 / 3" 표시가 바뀜
+               예외 처리: 사진 위에 마우스가 없거나, 글자 입력칸에서 방향키를 누르면 아무 일도 하지 않음 */
+            var $activeSlider = null;   // 지금 마우스가 올라가 있는 사진 영역
+
+            $(document).on('keydown', function (event) {
+                if ($activeSlider === null) { return; }                       // 사진 위에 마우스가 없음
+                if ($(event.target).is('input, textarea, select')) { return; } // 입력 중에는 무시
+
+                var index = Number($activeSlider.attr('data-index'));
+                if (event.key === 'ArrowRight') {
+                    showSlide($activeSlider, index + 1);
+                } else if (event.key === 'ArrowLeft') {
+                    showSlide($activeSlider, index - 1);
+                }
+            });
+
+            /* ===== 이벤트 5: 카드에 마우스 올리기 (mouseenter / mouseleave) =====
+               선택자: .pet-card (동물 카드 전체), .slider (사진 영역)
+               사용자 행동: 카드 위로 마우스가 들어오거나 나갈 때 실행
+               화면 변화: 카드에 .card-active 클래스가 붙어 살짝 떠오르고 "← → 키로 사진 넘기기" 안내가 보임.
+                          마우스가 나가면 원래대로 돌아감 */
+            $('#main-section').on('mouseenter', '.pet-card', function () {
+                $(this).addClass('card-active');
+                $activeSlider = $(this).find('.slider');   // 키보드로 넘길 사진 영역 기억
+            });
+
+            $('#main-section').on('mouseleave', '.pet-card', function () {
+                $(this).removeClass('card-active');
+                $activeSlider = null;
+            });
+
+            /* ===== 이벤트 7: 사진 끌어다 놓기 (dragover / dragleave / drop) =====
+               선택자: #drop-zone (등록 폼의 '사진을 여기로 끌어다 놓거나' 상자)
+               사용자 행동: 컴퓨터의 사진 파일을 끌고 상자 위로 오면(dragover), 벗어나면(dragleave), 놓으면(drop) 실행
+               화면 변화: 끌고 있는 동안 상자가 분홍색으로 바뀌고, 놓으면 아래에 미리보기 사진이 생김
+               예외 처리: 이미지가 아닌 파일, 3장을 넘는 사진은 경고 문구를 띄우고 넣지 않음 */
+            var newPhotos = [];        // 등록할 사진들 (브라우저 안에서만 쓰는 주소)
+            var MAX_PHOTOS = 3;
+
+            function renderPreview() {
+                $('#photo-preview').empty();
+                $.each(newPhotos, function (i, url) {
+                    var $item = $('<div class="preview-item"></div>').css('background-image', 'url("' + url + '")');
+                    $item.append($('<button type="button" class="preview-remove">×</button>').attr('data-index', i));
+                    $('#photo-preview').append($item);
+                });
+            }
+
+            function addPhotos(files) {
+                $.each(files, function (i, file) {
+                    if (file.type.indexOf('image/') !== 0) {
+                        showFormMessage('사진 파일(jpg, png 등)만 넣을 수 있어요. (' + file.name + ')', true);
+                        return;   // 이 파일만 건너뜀
+                    }
+                    if (newPhotos.length >= MAX_PHOTOS) {
+                        showFormMessage('사진은 최대 ' + MAX_PHOTOS + '장까지 넣을 수 있어요.', true);
+                        return false;   // 나머지 파일은 모두 멈춤
+                    }
+                    newPhotos.push(URL.createObjectURL(file));   // 사진 파일을 화면에 보여 줄 주소로 바꿈
+                });
+                renderPreview();
+            }
+
+            $('#drop-zone').on('dragover', function (event) {
+                event.preventDefault();             // 브라우저가 사진을 새 창으로 열지 않게 막음
+                $(this).addClass('drag-over');
+            });
+
+            $('#drop-zone').on('dragleave', function () {
+                $(this).removeClass('drag-over');
+            });
+
+            $('#drop-zone').on('drop', function (event) {
+                event.preventDefault();
+                $(this).removeClass('drag-over');
+                addPhotos(event.originalEvent.dataTransfer.files);
+            });
+
+            // 상자 밖에 잘못 놓았을 때 브라우저가 사진을 열어 버리지 않게 막음
+            $(document).on('dragover drop', function (event) {
+                event.preventDefault();
+            });
+
+            // [파일 선택] 버튼으로도 사진을 고를 수 있음
+            $('#pick-photo').on('click', function () {
+                $('#new-photo').trigger('click');
+            });
+            $('#new-photo').on('change', function () {
+                addPhotos(this.files);
+                $(this).val('');   // 같은 사진을 다시 골라도 동작하도록 비움
+            });
+
+            // 미리보기의 × 버튼으로 사진 빼기
+            $('#photo-preview').on('click', '.preview-remove', function () {
+                newPhotos.splice(Number($(this).attr('data-index')), 1);
+                renderPreview();
+            });
+
+            /* ===== 이벤트 6: 내 반려동물 등록 (submit) =====
+               선택자: #pet-form (본문 아래쪽 '내 반려동물 자랑하기' 입력 폼)
+               사용자 행동: 내용을 입력하고 [등록하기] 버튼을 누르거나 Enter를 칠 때 실행
+               화면 변화: 입력이 잘못되면 #form-message에 빨간 경고 문구가 뜨고,
+                          통과하면 새 카드가 목록 맨 위에 추가되고 결과 문구·순위·최근 등록이 바뀜 */
+            var typeNames = { dog: '강아지', cat: '고양이', etc: '기타' };
+            var typeEmoji = { dog: '🐶', cat: '🐱', etc: '🐾' };
+
+            function showFormMessage(text, isError) {
+                $('#form-message').text(text);
+                if (isError) {
+                    $('#form-message').removeClass('ok').addClass('error');
+                } else {
+                    $('#form-message').removeClass('error').addClass('ok');
+                }
+            }
+
+            $('#pet-form').on('submit', function (event) {
+                event.preventDefault();   // 페이지가 새로고침되지 않게 막음
+
+                var name = $('#new-name').val().trim();
+                var enName = $('#new-en-name').val().trim();
+                var type = $('#new-type').val();
+                var breed = $('#new-breed').val().trim();
+                var age = $('#new-age').val().trim();
+                var intro = $('#new-intro').val().trim();
+
+                // --- 입력 확인 (예외 상황) ---
+                if (name === '') {
+                    showFormMessage('이름을 입력해 주세요.', true);
+                    $('#new-name').focus();
+                    return;
+                }
+                if (name.length > 10) {
+                    showFormMessage('이름은 10글자 이하로 입력해 주세요.', true);
+                    $('#new-name').focus();
+                    return;
+                }
+                if (enName !== '' && !/^[A-Za-z ]+$/.test(enName)) {
+                    showFormMessage('영어 이름은 영어 알파벳으로만 입력해 주세요.', true);
+                    $('#new-en-name').focus();
+                    return;
+                }
+                if (type === '') {
+                    showFormMessage('종류를 선택해 주세요.', true);
+                    $('#new-type').focus();
+                    return;
+                }
+                if (breed.length > 15) {
+                    showFormMessage('품종은 15글자 이하로 입력해 주세요.', true);
+                    $('#new-breed').focus();
+                    return;
+                }
+                if (age !== '' && !/^[0-9]+(살|개월)$/.test(age)) {
+                    showFormMessage('나이는 숫자 뒤에 살 또는 개월을 붙여 입력해 주세요. (예: 3살, 5개월)', true);
+                    $('#new-age').focus();
+                    return;
+                }
+                if (intro === '') {
+                    showFormMessage('소개를 입력해 주세요.', true);
+                    $('#new-intro').focus();
+                    return;
+                }
+                if (intro.length > 100) {
+                    showFormMessage('소개는 100글자 이하로 입력해 주세요. (지금 ' + intro.length + '글자)', true);
+                    $('#new-intro').focus();
+                    return;
+                }
+                // 같은 이름은 여러 마리 있을 수 있으므로 중복 이름은 막지 않음
+
+                // --- 새 카드 만들기: 사용자가 입력한 글은 모두 .text()로 넣어 글자 그대로 표시 ---
+                var $card = $('<article class="pet-card"></article>');
+                $card.attr('data-name', (name + ' ' + enName).trim());
+                $card.attr('data-type', type);
+
+                var $title = $('<h1 class="article-title"></h1>').text(name + ' ');
+                if (enName !== '') { $title.append($('<small></small>').text('(' + enName + ')')); }
+
+                var today = new Date();
+                var dateText = today.getFullYear() + '년 ' + (today.getMonth() + 1) + '월 ' + today.getDate() + '일';
+
+                var $header = $('<div class="article-header"></div>')
+                    .append($title)
+                    .append($('<p class="article-date"></p>').text('등록일 ' + dateText));
+
+                // 사진: 넣은 사진이 있으면 그 사진들로, 없으면 이모지 한 장으로 슬라이드를 만듦
+                var $slider = $('<div class="slider" data-index="0"></div>');
+                if (newPhotos.length === 0) {
+                    $slider.append($('<div class="slide"></div>').append($('<span class="slide-fallback"></span>').text(typeEmoji[type])));
+                } else {
+                    $.each(newPhotos, function (i, url) {
+                        var $slide = $('<div class="slide"></div>');
+                        $slide.append($('<div class="slide-img"></div>').css('background-image', 'url("' + url + '")'));
+                        $slider.append($slide);
+                    });
+                }
+                var photoCount = Math.max(newPhotos.length, 1);
+                $slider.append('<button type="button" class="slide-prev">◀</button>')
+                    .append('<button type="button" class="slide-next">▶</button>')
+                    .append($('<p class="slide-count"></p>').text('1 / ' + photoCount));
+                $slider.find('.slide').hide().first().show();
+
+                // 태그: 종류 + (입력했다면) 품종·나이 + NEW
+                var $tags = $('<p></p>').append($('<span class="pet-tag"></span>').text(typeNames[type]));
+                if (breed !== '') { $tags.append($('<span class="pet-tag"></span>').text(breed)); }
+                if (age !== '') { $tags.append($('<span class="pet-tag"></span>').text(age)); }
+                $tags.append($('<span class="pet-tag new-tag"></span>').text('NEW'));
+
+                var $body = $('<div class="article-body"></div>')
+                    .append($slider)
+                    .append($tags)
+                    .append($('<p></p>').text(intro))
+                    .append('<button type="button" class="heart-btn" data-count="0">♡ 응원 0</button>');
+
+                $card.append($header).append($body);
+                $('#empty-message').after($card);   // 목록 맨 위에 추가
+
+                // 사이드바 '최근 등록' 맨 위에 이름 추가
+                $('#recent-list').prepend($('<li></li>').text(name));
+
+                // 폼 비우기, 목록·순위 다시 계산
+                $('#pet-form')[0].reset();
+                newPhotos = [];
+                renderPreview();
+                showFormMessage(name + '을(를) 등록했어요! 목록 맨 위에서 확인해 보세요.', false);
+                applyFilter();
+                updateRanking();
+            });
+
+            // 처음 열었을 때 결과 문구와 순위를 한 번 채워 둠
+            applyFilter();
+            updateRanking();
+        });
+    </script>
+
+    <style>
+        * {
+            margin: 0; padding: 0;
+            font-family: '맑은 고딕', 'Malgun Gothic', Gothic, sans-serif;
+        }
+
+        a { text-decoration: none; color: inherit; }
+
+        li { list-style: none; }
+    </style>
+    <style>
+        .pull-left { float: left; }
+        .pull-right { float: right; }
+    </style>
+    <style>
+        /* 배경 꾸미기: 따뜻한 그라데이션 위에 발자국 무늬를 반복해서 깔기 */
+        body {
+            width: 960px; margin: 0 auto;
+            background-color: #F6EBDD;
+            background-image:
+                url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='%23D9B99B' fill-opacity='0.35'%3E%3Cellipse cx='30' cy='38' rx='9' ry='8'/%3E%3Ccircle cx='19' cy='24' r='4'/%3E%3Ccircle cx='27' cy='19' r='4'/%3E%3Ccircle cx='36' cy='20' r='4'/%3E%3Ccircle cx='43' cy='27' r='4'/%3E%3Cg transform='rotate(25 88 92)'%3E%3Cellipse cx='88' cy='96' rx='8' ry='7'/%3E%3Ccircle cx='78' cy='84' r='3.5'/%3E%3Ccircle cx='85' cy='80' r='3.5'/%3E%3Ccircle cx='93' cy='80' r='3.5'/%3E%3Ccircle cx='99' cy='86' r='3.5'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"),
+                linear-gradient(180deg, #FCE9D8 0%, #F6EBDD 40%, #EFE3F1 100%);
+            background-attachment: fixed;
+        }
+
+        #page-wrapper {
+            background: white;
+            margin: 40px 0; padding: 10px 20px;
+            border-radius: 14px;
+            box-shadow: 0 6px 24px rgba(120, 80, 50, 0.18);
+        }
+    </style>
+    <style>
+        /* 헤더 꾸미기: 부드러운 색 띠와 발자국 장식 */
+        #main-header {
+            position: relative;
+            padding: 40px 50px;
+            margin: 10px 0 0 0;
+            border-radius: 12px;
+            background: linear-gradient(120deg, #FFF3E6 0%, #FDE4E4 55%, #EAE4F7 100%);
+            overflow: hidden;
+        }
+        #main-header::after {
+            content: "🐾 🐾";
+            position: absolute;
+            right: 40px; top: 30px;
+            font-size: 42px;
+            opacity: 0.35;
+            transform: rotate(-15deg);
+        }
+
+        .master-title {
+            font-size: 30px;
+            color: #4A3428;
+        }
+        .master-description {
+            font-size: 15px; font-weight: 500;
+            color: #7A6253;
+        }
+    </style>
+    <style>
+        #main-navigation {
+            border-top: 1px solid #D9CBBE;
+            border-bottom: 1px solid #D9CBBE;
+            margin-bottom: 20px;
+            height: 40px;
+        }
+
+        .outer-menu-item {
+            float: left;
+            position: relative;
+        }
+        .outer-menu-item:hover {
+            background: #4A3428;
+            color: white;
+        }
+
+        .menu-title {
+            display: block;
+            height: 30px; line-height: 30px;
+            text-align: center;
+            padding: 5px 20px;
+        }
+
+        .inner-menu {
+            display: none;
+            position: absolute;
+            top: 40px; left: 0;
+            width: 100%;
+            background: white;
+            box-shadow: 0 2px 6px rgba(5, 5, 5, 0.5);
+            z-index: 1000;
+            text-align: center;
+        }
+        .inner-menu-item > a {
+            display: block;
+            padding: 5px 10px;
+            color: black;
+        }
+        .inner-menu-item > a:hover {
+            background: #4A3428;
+            color: white;
+        }
+    </style>
+    <style>
+        .search-bar {
+            height: 26px;
+            padding: 7px;
+        }
+        .input-search {
+            display: block;
+            background-color: #FFFFFF;
+            border: 1px solid #CCCCCC;
+            border-radius: 15px;
+            box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.05);
+            width: 170px; height: 24px;
+            padding: 0 0 0 10px;
+            font-size: 12px;
+            color: #555555;
+        }
+        .input-search:focus {
+            border-color: rgba(200, 130, 70, 0.8);
+            outline: 0;
+        }
+    </style>
+    <style>
+        #content { overflow: hidden; }
+
+        #main-section {
+            float: left;
+            width: 710px;
+        }
+        #main-aside {
+            float: right;
+            width: 200px;
+        }
+    </style>
+    <style>
+        /* 종류 선택 상자와 결과 문구 */
+        .filter-bar {
+            padding: 0 10px 10px 10px;
+            font-size: 14px;
+        }
+        .filter-bar select {
+            padding: 3px 6px;
+            font-size: 14px;
+        }
+        #result-info {
+            margin-top: 8px;
+            font-size: 13px;
+            color: #7A6253;
+        }
+        #empty-message {
+            display: none;
+            padding: 40px 10px;
+            text-align: center;
+            color: #999999;
+        }
+    </style>
+    <style>
+        /* 카드 꾸미기: 동물마다 연한 배경 상자 */
+        article {
+            padding: 0 20px 20px 20px;
+            margin-bottom: 18px;
+            border: 1px solid #F0E2D3;
+            border-radius: 12px;
+            background: #FFFCF8;
+        }
+
+        .article-header { padding: 20px 0; }
+        .article-title {
+            font-size: 25px;
+            font-weight: 500;
+            padding-bottom: 10px;
+        }
+        .article-date { font-size: 13px; color: #7A6253; }
+        .article-body {
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        /* 사진 대신 쓰는 그림 자리. 실제 사진으로 바꾸려면 <img src="파일명.jpg">로 교체 */
+        .pet-photo {
+            width: 430px; height: 200px;
+            line-height: 200px;
+            text-align: center;
+            font-size: 90px;
+            border-radius: 8px;
+            background: #FBF6EF;
+            margin-bottom: 12px;
+        }
+        .pet-tag {
+            display: inline-block;
+            padding: 2px 8px;
+            margin-right: 6px;
+            border-radius: 10px;
+            background: #F3EDE4;
+            font-size: 12px;
+        }
+
+        .heart-btn {
+            margin-top: 12px;
+            padding: 6px 14px;
+            border: 1px solid #E07A7A;
+            border-radius: 15px;
+            background: white;
+            color: #E07A7A;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        .heart-btn.liked {
+            background: #E07A7A;
+            color: white;
+        }
+    </style>
+    <style>
+        /* 사진 넘기기 영역 */
+        .slider {
+            position: relative;
+            width: 430px; height: 280px;
+            margin-bottom: 12px;
+        }
+        .slide {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            border-radius: 8px;
+            overflow: hidden;
+            background: #FBF6EF;
+        }
+        /* 사진 파일이 없을 때 보이는 자리 표시 */
+        .slide-fallback {
+            display: block;
+            padding-top: 80px;
+            text-align: center;
+            font-size: 80px;
+            line-height: 1.1;
+        }
+        .slide-fallback small { font-size: 12px; color: #A89383; }
+        /* 사진 파일이 있으면 자리 표시 위를 덮음 */
+        .slide-img {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background-size: cover;
+            background-position: center;
+        }
+        .slide-prev, .slide-next {
+            position: absolute;
+            top: 120px;
+            width: 36px; height: 36px;
+            border: none;
+            border-radius: 18px;
+            background: rgba(0, 0, 0, 0.45);
+            color: white;
+            cursor: pointer;
+            z-index: 10;
+        }
+        .slide-prev { left: 8px; }
+        .slide-next { right: 8px; }
+        .slide-count {
+            position: absolute;
+            bottom: 8px; right: 10px;
+            padding: 2px 8px;
+            border-radius: 10px;
+            background: rgba(0, 0, 0, 0.45);
+            color: white;
+            font-size: 12px;
+            z-index: 10;
+        }
+    </style>
+    <style>
+        /* 마우스를 올린 카드 (이벤트 5) */
+        article {
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        article.card-active {
+            transform: translateY(-4px);
+            box-shadow: 0 8px 20px rgba(150, 100, 60, 0.18);
+        }
+        .key-hint {
+            display: none;
+            margin-left: 8px;
+            font-size: 12px;
+            color: #A07A5E;
+        }
+        article.card-active .key-hint { display: inline; }
+        .new-tag { background: #FDE4E4; color: #C05050; }
+
+        /* 내 반려동물 등록 폼 (이벤트 6) */
+        #register {
+            padding: 20px;
+            margin-bottom: 18px;
+            border: 2px dashed #E8C9A8;
+            border-radius: 12px;
+            background: #FFF9F2;
+        }
+        #register h2 { font-size: 20px; margin-bottom: 12px; color: #4A3428; }
+        .form-row { margin-bottom: 10px; font-size: 14px; }
+        .form-row label { display: inline-block; width: 90px; vertical-align: top; }
+        .form-row input, .form-row select, .form-row textarea {
+            width: 300px; padding: 5px 8px;
+            border: 1px solid #D9CBBE; border-radius: 6px;
+            font-size: 14px;
+        }
+        .form-row textarea { height: 60px; resize: vertical; }
+        .submit-btn {
+            margin-left: 90px; padding: 7px 18px;
+            border: none; border-radius: 15px;
+            background: #C98B5E; color: white;
+            font-size: 14px; cursor: pointer;
+        }
+        #form-message { margin: 10px 0 0 90px; font-size: 13px; }
+
+        /* 사진 끌어다 놓기 (이벤트 7) */
+        #drop-zone {
+            display: inline-block;
+            width: 300px;
+            padding: 16px 8px;
+            border: 2px dashed #D9B99B;
+            border-radius: 10px;
+            background: white;
+            text-align: center;
+            font-size: 13px;
+            color: #7A6253;
+            transition: background 0.2s, border-color 0.2s;
+        }
+        #drop-zone.drag-over {
+            background: #FDE4E4;
+            border-color: #E07A7A;
+        }
+        #new-photo { display: none; }
+        #pick-photo {
+            padding: 2px 10px;
+            border: 1px solid #D9B99B; border-radius: 10px;
+            background: #FFF7EE; cursor: pointer;
+        }
+        .drop-help { margin-top: 6px; font-size: 11px; color: #A89383; }
+        #photo-preview { margin: 0 0 10px 90px; }
+        .preview-item {
+            position: relative;
+            display: inline-block;
+            width: 80px; height: 80px;
+            margin-right: 8px;
+            border-radius: 8px;
+            background-size: cover;
+            background-position: center;
+        }
+        .preview-remove {
+            position: absolute; top: -6px; right: -6px;
+            width: 20px; height: 20px;
+            border: none; border-radius: 10px;
+            background: #4A3428; color: white;
+            font-size: 12px; line-height: 20px;
+            cursor: pointer;
+        }
+        #form-message.error { color: #D03B3B; }
+        #form-message.ok { color: #2E8B57; }
+    </style>
+    <style>
+        .aside-list {
+            padding: 12px 14px;
+            margin-bottom: 16px;
+            border-radius: 10px;
+            background: #FFF7EE;
+        }
+        .aside-list > h3 {
+            font-size: 15px;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+        .aside-list li,
+        .aside-list li a {
+            margin-left: 8px;
+            font-size: 13px;
+            color: #6C6C6C;
+            line-height: 1.8;
+        }
+        #total-hearts {
+            margin-left: 8px;
+            font-size: 20px;
+            color: #E07A7A;
+        }
+    </style>
+    <style>
+        #main-footer {
+            padding: 20px 10px;
+            font-size: 13px;
+            color: #7A6253;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="page-wrapper">
+        <header id="main-header">
+            <hgroup>
+                <h1 class="master-title">우리 동네 반려동물 자랑 게시판</h1>
+                <h2 class="master-description">이웃들이 키우는 아이들을 구경하고 응원해 주세요</h2>
+            </hgroup>
+        </header>
+        <nav id="main-navigation">
+            <div class="pull-left">
+                <ul class="outer-menu">
+                    <li class="outer-menu-item">
+                        <span class="menu-title">강아지</span>
+                        <ul class="inner-menu">
+                            <li class="inner-menu-item"><a href="#pet-seoli">설이</a></li>
+                            <li class="inner-menu-item"><a href="#pet-bonggu">봉구</a></li>
+                            <li class="inner-menu-item"><a href="#pet-satang">사탕</a></li>
+                            <li class="inner-menu-item"><a href="#pet-bibi">비비</a></li>
+                        </ul>
+                    </li>
+                    <li class="outer-menu-item">
+                        <span class="menu-title">고양이</span>
+                        <ul class="inner-menu">
+                            <li class="inner-menu-item"><a href="#pet-kung">쿵이</a></li>
+                            <li class="inner-menu-item"><a href="#pet-siwol">시월이</a></li>
+                            <li class="inner-menu-item"><a href="#pet-jea">제아</a></li>
+                        </ul>
+                    </li>
+                    <li class="outer-menu-item">
+                        <span class="menu-title">기타</span>
+                        <ul class="inner-menu">
+                            <li class="inner-menu-item"><a href="#register">새로 등록하기</a></li>
+                        </ul>
+                    </li>
+                </ul>
+            </div>
+            <div class="pull-right">
+                <div class="search-bar">
+                    <!-- 이벤트 1(input)이 걸린 검색칸 -->
+                    <input type="text" id="search-name" class="input-search" placeholder="이름으로 찾기 (예: 설이, seoli)">
+                </div>
+            </div>
+        </nav>
+        <div id="content">
+            <section id="main-section">
+
+                <div class="filter-bar">
+                    <!-- 이벤트 2(change)가 걸린 종류 선택 상자 -->
+                    <label for="type-filter">종류: </label>
+                    <select id="type-filter">
+                        <option value="all">전체</option>
+                        <option value="dog">강아지</option>
+                        <option value="cat">고양이</option>
+                        <option value="etc">기타</option>
+                    </select>
+                    <p id="result-info"></p>
+                </div>
+
+                <!-- 검색·분류 결과가 없을 때만 보이는 안내 -->
+                <p id="empty-message">조건에 맞는 반려동물이 없어요. 다른 이름이나 종류로 찾아보세요.</p>
+
+                <!-- 반려동물 카드: data-name(한글·영어 이름), data-type(종류)을 검색·분류에 사용 -->
+
+                <article class="pet-card" id="pet-seoli" data-name="설이 Seoli" data-type="dog">
+                    <div class="article-header">
+                        <h1 class="article-title">설이 <small>(Seoli)</small><span class="key-hint">← → 키로 사진 넘기기</span></h1>
+                        <p class="article-date">등록일 2026년 11월 20일</p>
+                    </div>
+                    <div class="article-body">
+                        <!-- 사진 넘기기: .slide 3장 중 현재 한 장만 보임 -->
+                        <div class="slider" data-index="0">
+                            <div class="slide">
+                                <span class="slide-fallback">🐶<br><small>images/seoli-1.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/seoli-1.jpg');"></div>
+                            </div>
+                            <div class="slide">
+                                <span class="slide-fallback">🐶<br><small>images/seoli-2.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/seoli-2.jpg');"></div>
+                            </div>
+                            <div class="slide">
+                                <span class="slide-fallback">🐶<br><small>images/seoli-3.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/seoli-3.jpg');"></div>
+                            </div>
+                            <button type="button" class="slide-prev">◀</button>
+                            <button type="button" class="slide-next">▶</button>
+                            <p class="slide-count">1 / 3</p>
+                        </div>
+                        <p><span class="pet-tag">강아지</span><span class="pet-tag">보더콜리+사모예드</span><span class="pet-tag">7살</span></p>
+                        <p>덩치는 왕 크지만 마음은 콩알만 한 겁쟁이예요. 몸집만 보고 무서워하지 마세요, 설이가 더 무서워해요.</p>
+                        <button type="button" class="heart-btn" data-count="9">♡ 응원 9</button>
+                    </div>
+                </article>
+
+                <article class="pet-card" id="pet-bonggu" data-name="봉구 Bonggu" data-type="dog">
+                    <div class="article-header">
+                        <h1 class="article-title">봉구 <small>(Bonggu)</small><span class="key-hint">← → 키로 사진 넘기기</span></h1>
+                        <p class="article-date">등록일 2026년 11월 21일</p>
+                    </div>
+                    <div class="article-body">
+                        <!-- 사진 넘기기: .slide 3장 중 현재 한 장만 보임 -->
+                        <div class="slider" data-index="0">
+                            <div class="slide">
+                                <span class="slide-fallback">🐕<br><small>images/bonggu-1.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/bonggu-1.jpg');"></div>
+                            </div>
+                            <div class="slide">
+                                <span class="slide-fallback">🐕<br><small>images/bonggu-2.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/bonggu-2.jpg');"></div>
+                            </div>
+                            <div class="slide">
+                                <span class="slide-fallback">🐕<br><small>images/bonggu-3.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/bonggu-3.jpg');"></div>
+                            </div>
+                            <button type="button" class="slide-prev">◀</button>
+                            <button type="button" class="slide-next">▶</button>
+                            <p class="slide-count">1 / 3</p>
+                        </div>
+                        <p><span class="pet-tag">강아지</span><span class="pet-tag">믹스견</span><span class="pet-tag">1살</span></p>
+                        <p>고양이 누나들 괴롭히기 1등! 에너지가 넘쳐서 하루 종일 집 안을 뛰어다녀요.</p>
+                        <button type="button" class="heart-btn" data-count="6">♡ 응원 6</button>
+                    </div>
+                </article>
+
+                <article class="pet-card" id="pet-kung" data-name="쿵이 Kung" data-type="cat">
+                    <div class="article-header">
+                        <h1 class="article-title">쿵이 <small>(Kung)</small><span class="key-hint">← → 키로 사진 넘기기</span></h1>
+                        <p class="article-date">등록일 2026년 11월 22일</p>
+                    </div>
+                    <div class="article-body">
+                        <!-- 사진 넘기기: .slide 3장 중 현재 한 장만 보임 -->
+                        <div class="slider" data-index="0">
+                            <div class="slide">
+                                <span class="slide-fallback">🐱<br><small>images/kung-1.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/kung-1.jpg');"></div>
+                            </div>
+                            <div class="slide">
+                                <span class="slide-fallback">🐱<br><small>images/kung-2.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/kung-2.jpg');"></div>
+                            </div>
+                            <div class="slide">
+                                <span class="slide-fallback">🐱<br><small>images/kung-3.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/kung-3.jpg');"></div>
+                            </div>
+                            <button type="button" class="slide-prev">◀</button>
+                            <button type="button" class="slide-next">▶</button>
+                            <p class="slide-count">1 / 3</p>
+                        </div>
+                        <p><span class="pet-tag">고양이</span><span class="pet-tag">코리안숏헤어</span><span class="pet-tag">7살</span></p>
+                        <p>주인 앞에서만 애교를 부리는 주인 한정 애교 고양이예요. 손님에게는 도도함 그 자체예요.</p>
+                        <button type="button" class="heart-btn" data-count="7">♡ 응원 7</button>
+                    </div>
+                </article>
+
+                <article class="pet-card" id="pet-siwol" data-name="시월이 Siwol" data-type="cat">
+                    <div class="article-header">
+                        <h1 class="article-title">시월이 <small>(Siwol)</small><span class="key-hint">← → 키로 사진 넘기기</span></h1>
+                        <p class="article-date">등록일 2026년 11월 23일</p>
+                    </div>
+                    <div class="article-body">
+                        <!-- 사진 넘기기: .slide 3장 중 현재 한 장만 보임 -->
+                        <div class="slider" data-index="0">
+                            <div class="slide">
+                                <span class="slide-fallback">🐈<br><small>images/siwol-1.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/siwol-1.jpg');"></div>
+                            </div>
+                            <div class="slide">
+                                <span class="slide-fallback">🐈<br><small>images/siwol-2.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/siwol-2.jpg');"></div>
+                            </div>
+                            <div class="slide">
+                                <span class="slide-fallback">🐈<br><small>images/siwol-3.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/siwol-3.jpg');"></div>
+                            </div>
+                            <button type="button" class="slide-prev">◀</button>
+                            <button type="button" class="slide-next">▶</button>
+                            <p class="slide-count">1 / 3</p>
+                        </div>
+                        <p><span class="pet-tag">고양이</span><span class="pet-tag">코숏 치즈태비</span><span class="pet-tag">7살</span></p>
+                        <p>궁디팡팡 중독 고양이예요. 엉덩이를 두드려 줄 때까지 졸졸 따라다녀요.</p>
+                        <button type="button" class="heart-btn" data-count="5">♡ 응원 5</button>
+                    </div>
+                </article>
+
+                <article class="pet-card" id="pet-jea" data-name="제아 Jea" data-type="cat">
+                    <div class="article-header">
+                        <h1 class="article-title">제아 <small>(Jea)</small><span class="key-hint">← → 키로 사진 넘기기</span></h1>
+                        <p class="article-date">등록일 2026년 11월 24일</p>
+                    </div>
+                    <div class="article-body">
+                        <!-- 사진 넘기기: .slide 3장 중 현재 한 장만 보임 -->
+                        <div class="slider" data-index="0">
+                            <div class="slide">
+                                <span class="slide-fallback">🐈‍⬛<br><small>images/jea-1.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/jea-1.jpg');"></div>
+                            </div>
+                            <div class="slide">
+                                <span class="slide-fallback">🐈‍⬛<br><small>images/jea-2.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/jea-2.jpg');"></div>
+                            </div>
+                            <div class="slide">
+                                <span class="slide-fallback">🐈‍⬛<br><small>images/jea-3.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/jea-3.jpg');"></div>
+                            </div>
+                            <button type="button" class="slide-prev">◀</button>
+                            <button type="button" class="slide-next">▶</button>
+                            <p class="slide-count">1 / 3</p>
+                        </div>
+                        <p><span class="pet-tag">고양이</span><span class="pet-tag">코숏 검정</span><span class="pet-tag">3살</span></p>
+                        <p>뒷다리를 못 쓰지만 우사인 볼트보다 빠른 겁쟁이 고양이예요. 무서우면 순식간에 사라져요.</p>
+                        <button type="button" class="heart-btn" data-count="8">♡ 응원 8</button>
+                    </div>
+                </article>
+
+                <article class="pet-card" id="pet-satang" data-name="사탕 Satang" data-type="dog">
+                    <div class="article-header">
+                        <h1 class="article-title">사탕 <small>(Satang)</small><span class="key-hint">← → 키로 사진 넘기기</span></h1>
+                        <p class="article-date">등록일 2026년 11월 25일</p>
+                    </div>
+                    <div class="article-body">
+                        <!-- 사진 넘기기: .slide 3장 중 현재 한 장만 보임 -->
+                        <div class="slider" data-index="0">
+                            <div class="slide">
+                                <span class="slide-fallback">🐶<br><small>images/satang-1.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/satang-1.jpg');"></div>
+                            </div>
+                            <div class="slide">
+                                <span class="slide-fallback">🐶<br><small>images/satang-2.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/satang-2.jpg');"></div>
+                            </div>
+                            <div class="slide">
+                                <span class="slide-fallback">🐶<br><small>images/satang-3.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/satang-3.jpg');"></div>
+                            </div>
+                            <button type="button" class="slide-prev">◀</button>
+                            <button type="button" class="slide-next">▶</button>
+                            <p class="slide-count">1 / 3</p>
+                        </div>
+                        <p><span class="pet-tag">강아지</span><span class="pet-tag">말티푸</span><span class="pet-tag">5개월</span></p>
+                        <p>똥꼬발랄 깨물기 대마왕이에요. 손이든 양말이든 보이는 건 일단 앙 깨물고 봐요.</p>
+                        <button type="button" class="heart-btn" data-count="4">♡ 응원 4</button>
+                    </div>
+                </article>
+
+                <article class="pet-card" id="pet-bibi" data-name="비비 Bibi" data-type="dog">
+                    <div class="article-header">
+                        <h1 class="article-title">비비 <small>(Bibi)</small><span class="key-hint">← → 키로 사진 넘기기</span></h1>
+                        <p class="article-date">등록일 2026년 11월 26일</p>
+                    </div>
+                    <div class="article-body">
+                        <!-- 사진 넘기기: .slide 3장 중 현재 한 장만 보임 -->
+                        <div class="slider" data-index="0">
+                            <div class="slide">
+                                <span class="slide-fallback">🐩<br><small>images/bibi-1.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/bibi-1.jpg');"></div>
+                            </div>
+                            <div class="slide">
+                                <span class="slide-fallback">🐩<br><small>images/bibi-2.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/bibi-2.jpg');"></div>
+                            </div>
+                            <div class="slide">
+                                <span class="slide-fallback">🐩<br><small>images/bibi-3.jpg</small></span>
+                                <div class="slide-img" style="background-image: url('images/bibi-3.jpg');"></div>
+                            </div>
+                            <button type="button" class="slide-prev">◀</button>
+                            <button type="button" class="slide-next">▶</button>
+                            <p class="slide-count">1 / 3</p>
+                        </div>
+                        <p><span class="pet-tag">강아지</span><span class="pet-tag">비숑</span><span class="pet-tag">5살</span></p>
+                        <p>사람처럼 품에 쏙 안겨 있는 엄청 순한 강아지예요. 안아 주면 그대로 잠들어요.</p>
+                        <button type="button" class="heart-btn" data-count="6">♡ 응원 6</button>
+                    </div>
+                </article>
+                <!-- 이벤트 6(submit)이 걸린 등록 폼 -->
+                <div id="register">
+                    <h2>🐾 내 반려동물 자랑하기</h2>
+                    <form id="pet-form">
+                        <div class="form-row">
+                            <label for="new-name">이름 *</label>
+                            <input type="text" id="new-name" placeholder="10글자 이하 (예: 초코)">
+                        </div>
+                        <div class="form-row">
+                            <label for="new-en-name">영어 이름</label>
+                            <input type="text" id="new-en-name" placeholder="선택, 알파벳만 (예: Choco)">
+                        </div>
+                        <div class="form-row">
+                            <label for="new-type">종류 *</label>
+                            <select id="new-type">
+                                <option value="">선택하세요</option>
+                                <option value="dog">강아지</option>
+                                <option value="cat">고양이</option>
+                                <option value="etc">기타</option>
+                            </select>
+                        </div>
+                        <div class="form-row">
+                            <label for="new-breed">품종</label>
+                            <input type="text" id="new-breed" placeholder="선택, 15글자 이하 (예: 말티푸, 코숏)">
+                        </div>
+                        <div class="form-row">
+                            <label for="new-age">나이</label>
+                            <input type="text" id="new-age" placeholder="선택, 숫자 + 살/개월 (예: 3살, 5개월)">
+                        </div>
+                        <div class="form-row">
+                            <label for="new-intro">소개 *</label>
+                            <textarea id="new-intro" placeholder="100글자 이하로 자랑해 주세요"></textarea>
+                        </div>
+                        <div class="form-row">
+                            <label>사진</label>
+                            <!-- 이벤트 7(dragover / dragleave / drop)이 걸린 사진 놓는 곳 -->
+                            <div id="drop-zone">
+                                📷 사진을 여기로 끌어다 놓거나
+                                <button type="button" id="pick-photo">파일 선택</button>
+                                <p class="drop-help">선택, 최대 3장 · 이미지 파일만</p>
+                                <input type="file" id="new-photo" accept="image/*" multiple>
+                            </div>
+                        </div>
+                        <div id="photo-preview"></div>
+                        <button type="submit" class="submit-btn">등록하기</button>
+                        <p id="form-message"></p>
+                    </form>
+                </div>
+            </section>
+            <aside id="main-aside">
+                <div class="aside-list">
+                    <h3><a href="#register">🐾 내 반려동물 등록하기</a></h3>
+                </div>
+                <div class="aside-list">
+                    <h3>응원 순위</h3>
+                    <!-- 하트를 누를 때마다 다시 채워지는 목록 -->
+                    <ul id="rank-list"></ul>
+                </div>
+                <div class="aside-list">
+                    <h3>총 응원 수</h3>
+                    <p id="total-hearts"></p>
+                </div>
+                <div class="aside-list">
+                    <h3>최근 등록</h3>
+                    <ul id="recent-list">
+                        <li><a href="#pet-bibi">비비</a></li>
+                        <li><a href="#pet-satang">사탕</a></li>
+                        <li><a href="#pet-jea">제아</a></li>
+                    </ul>
+                </div>
+            </aside>
+        </div>
+        <footer id="main-footer">
+            <a href="#">우리 동네 반려동물 자랑 게시판 · jQuery 과제</a>
+        </footer>
+    </div>
+</body>
+
+</html>
